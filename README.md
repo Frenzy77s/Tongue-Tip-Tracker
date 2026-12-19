@@ -16,7 +16,7 @@
 
 ## 使用
 
-打开在线页面（开启 GitHub Pages 后）：
+打开在线页面：
 
 https://frenzy77s.github.io/Tongue-Tip-Tracker/
 
