@@ -2985,6 +2985,86 @@ svg {
   margin-top: 16px;
 }
 
+.collected-fold {
+  margin-top: 18px;
+  overflow: hidden;
+  background: rgba(255, 250, 240, 0.68);
+  border: 1px solid rgba(135, 112, 80, 0.2);
+  border-radius: 21px;
+}
+
+.collected-fold summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.collected-fold summary::-webkit-details-marker,
+.collected-fold summary::marker {
+  display: none;
+  content: '';
+}
+
+.collected-fold summary:focus-visible {
+  outline: 3px solid rgba(44, 107, 80, 0.35);
+  outline-offset: -4px;
+}
+
+.collected-fold-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  color: var(--green-deep);
+}
+
+.collected-fold-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.collected-fold-title {
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.collected-fold-count {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.collected-fold-chevron {
+  width: 9px;
+  height: 9px;
+  margin-left: auto;
+  color: var(--muted);
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.22s ease;
+}
+
+.collected-fold[open] .collected-fold-chevron {
+  transform: rotate(225deg);
+}
+
+.collected-fold-body {
+  padding: 0 16px 16px;
+  border-top: 1px solid rgba(135, 112, 80, 0.12);
+}
+
+.collected-note-list {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
 .note-detail-card {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
@@ -3090,6 +3170,11 @@ svg {
 .ready-badge.wait {
   color: var(--gray);
   background: var(--gray-soft);
+}
+
+.ready-badge.acquired {
+  color: var(--green-deep);
+  background: var(--green-soft);
 }
 
 .note-detail-card h3 {
@@ -3437,6 +3522,27 @@ svg {
 
   .map-complete-panel {
     padding: 35px 17px;
+  }
+
+  .collected-fold {
+    border-radius: 18px;
+  }
+
+  .collected-fold summary {
+    padding: 12px 14px;
+  }
+
+  .collected-fold-title {
+    font-size: 17px;
+  }
+
+  .collected-fold-body {
+    padding: 0 10px 10px;
+  }
+
+  .collected-note-list {
+    gap: 12px;
+    margin-top: 14px;
   }
 }
 
@@ -6034,13 +6140,22 @@ body.results-active .site-footer {
     return an - bn;
   }
 
-  function renderDetailNote(entry, area) {
+  function collectedSort(a, b) {
+    var an = a.n == null ? 9999 : a.n;
+    var bn = b.n == null ? 9999 : b.n;
+    return an - bn;
+  }
+
+  function renderDetailNote(entry, area, collected) {
     var number = entry.n == null ? 'NEW' : '#' + pad2(entry.n);
     var image = entry.image || (entry.n ? 'images/notes/' + (entry.n < 10 ? '0' : '') + entry.n + '.jpg' : '');
     var title = entry.title || '新发现的纸条点位';
     var sector = entry.sectorLabel || '具体位置暂未记录';
     var hint = entry.hint || '当前攻略资料里还没有这个点位的详细拿法。';
     var caption = area.name + ' · ' + number + (entry.title ? ' ' + entry.title : '');
+    var badges = collected
+      ? '<span class="ready-badge acquired">已收集</span>'
+      : readinessBadges(entry);
 
     var photo;
     if (image) {
@@ -6054,12 +6169,12 @@ body.results-active .site-footer {
       photo = '<div class="note-photo note-photo-placeholder"><span>暂无照片</span></div>';
     }
 
-    return '<article class="note-detail-card">' +
+    return '<article class="note-detail-card' + (collected ? ' is-collected' : '') + '">' +
       photo +
       '<div class="note-body">' +
         '<div class="note-topline">' +
           '<span class="note-number">' + escapeHtml(number) + '</span>' +
-          readinessBadges(entry) +
+          badges +
         '</div>' +
         '<h3>' + escapeHtml(title) + '</h3>' +
         '<p class="note-specific"><span class="field-label">具体位置：</span>' + escapeHtml(sector) + '</p>' +
@@ -6072,6 +6187,25 @@ body.results-active .site-footer {
     '</article>';
   }
 
+  function renderCollectedFold(entries, area) {
+    if (!entries.length) return '';
+    return '<details class="collected-fold">' +
+      '<summary>' +
+        '<span class="collected-fold-icon">' + ICONS.tick + '</span>' +
+        '<span class="collected-fold-title">已收集的纸条</span>' +
+        '<span class="collected-fold-count">' + entries.length + ' 张</span>' +
+        '<span class="collected-fold-chevron" aria-hidden="true"></span>' +
+      '</summary>' +
+      '<div class="collected-fold-body">' +
+        '<div class="collected-note-list">' +
+          entries.map(function (entry) {
+            return renderDetailNote(entry, area, true);
+          }).join('') +
+        '</div>' +
+      '</div>' +
+    '</details>';
+  }
+
   function renderDetail(analysis, area) {
     if (!area || !area.unlocked) {
       state.view = 'overview';
@@ -6080,6 +6214,7 @@ body.results-active .site-footer {
     }
 
     var missing = area.notes.filter(function (entry) { return entry.status !== 'acquired'; }).sort(detailSort);
+    var collected = area.notes.filter(function (entry) { return entry.status === 'acquired'; }).sort(collectedSort);
     var readyCount = missing.filter(function (entry) { return entry.foundInLevel && entry.allRequirementsMet; }).length;
     var blockedCount = missing.filter(function (entry) { return !entry.allRequirementsMet; }).length;
     var number = mapRegionNumber(area);
@@ -6123,7 +6258,8 @@ body.results-active .site-footer {
     el.mapDetailMount.innerHTML = hero +
       '<div class="detail-summary"><div>' + summaryText + '</div>' +
       '<p>能力齐全、现在能拿的纸条排在最前；绿色已解锁，红色还没解锁。</p></div>' +
-      body;
+      body +
+      renderCollectedFold(collected, area);
   }
 
   function renderWarnings(analysis) {
